@@ -7,6 +7,15 @@
 -- Or remove existing autocmds by their group name (which is prefixed with `lazyvim_` for the defaults)
 -- e.g. vim.api.nvim_del_augroup_by_name("lazyvim_wrap_spell")
 
+-- options.lua turns format-on-save off globally; re-enable it for Rust buffers only.
+-- LazyVim formats through the LSP (rust-analyzer runs rustfmt), so no extra formatter is needed.
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "rust",
+  callback = function(args)
+    vim.b[args.buf].autoformat = true
+  end,
+})
+
 -- Disable the default right-click popup menu
 vim.cmd([[aunmenu PopUp]])
 pcall(vim.api.nvim_del_augroup_by_name, "nvim.popupmenu")
