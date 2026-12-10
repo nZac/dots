@@ -14,47 +14,6 @@ if true then
       end
     },
     {
-      "swaits/zellij-nav.nvim",
-      lazy = true,
-      event = "VeryLazy",
-      keys = function()
-        -- Direction-aware replacement for zellij-nav's commands. `wincmd h/l` from a
-        -- floating window (e.g. the Snacks explorer list) jumps back to the editor
-        -- instead of moving by direction, so resolve floats to the split they sit on.
-        local function nav(dir, action, zdir)
-          local win = vim.api.nvim_get_current_win()
-          local cfg = vim.api.nvim_win_get_config(win)
-          while cfg.relative == "win" and cfg.win do
-            win = cfg.win
-            cfg = vim.api.nvim_win_get_config(win)
-          end
-          if cfg.relative ~= "" then
-            -- free-floating window (lazy, noice, ...): leave it to Zellij
-            win = nil
-          end
-          local target = win and vim.api.nvim_win_call(win, function()
-            local nr = vim.fn.winnr(dir)
-            return nr ~= vim.fn.winnr() and vim.fn.win_getid(nr) or nil
-          end)
-          if target then
-            vim.api.nvim_set_current_win(target)
-            return
-          end
-          local res = vim.system({ "zellij", "action", action, zdir }):wait()
-          if res.code ~= 0 then
-            vim.notify("zellij action failed: " .. (res.stderr or ""), vim.log.levels.ERROR)
-          end
-        end
-        return {
-          { "<c-h>", function() nav("h", "move-focus-or-tab", "left") end, desc = "navigate left or tab" },
-          { "<c-j>", function() nav("j", "move-focus", "down") end, desc = "navigate down" },
-          { "<c-k>", function() nav("k", "move-focus", "up") end, desc = "navigate up" },
-          { "<c-l>", function() nav("l", "move-focus-or-tab", "right") end, desc = "navigate right or tab" },
-        }
-      end,
-      opts = {},
-    },
-    {
       "WillEhrendreich/datastar.nvim",
       ft = { "html" }, -- add "templ" if using the Templ Go templating language: ft = { "html", "templ" }
       opts = {},
