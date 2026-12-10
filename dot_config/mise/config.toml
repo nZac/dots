@@ -1,2 +1,4 @@
 [tools]
+antigravity-cli = { version = "latest", minimum_release_age = "0s", lazy = true, auto_update = "4h" }
+node = "26.13.1"
 rust = { version = "stable", components = "rust-analyzer,clippy,rustfmt" }
