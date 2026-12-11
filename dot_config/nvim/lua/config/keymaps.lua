@@ -27,7 +27,7 @@ local function nav(key, direction)
     end
   end
   if vim.env.REX_BLOCK then
-    vim.system({ "rex", "focus", direction })
+    vim.system({ "rex", "do", "nav", "direction=" .. direction, "-b", vim.env.REX_BLOCK })
   end
 end
 
