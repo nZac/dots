@@ -213,28 +213,119 @@ local function new_split(ctx)
   })
 end
 
+-- Rex leaves a marker on screen for a minimized pane, so hiding detaches the
+-- blocks instead: they keep running, outside any window. Each one's label records
+-- where it came from, which also survives a config reload.
+local HIDDEN = "^hidden|([^|]+)|(%d+)|(.*)$"
+
+-- This window's hidden blocks, back to front, along with any whose window has
+-- since closed. Rex doesn't send the config file events, so those are picked up
+-- here rather than when it happens.
+local function hidden_blocks(ctx, window_id)
+  local open = {}
+  for _, other in ipairs(rex.session.view({ session_id = ctx.session_id }).windows or {}) do
+    open[other.window_id] = true
+  end
+  local found = {}
+  for _, block in ipairs(rex.session.list_blocks({ session_id = ctx.session_id }).blocks or {}) do
+    local window, order, label = (block.label or ""):match(HIDDEN)
+    if block.placement == "detached" and window and (window == window_id or not open[window]) then
+      table.insert(found, { id = block.block_id, order = tonumber(order), label = label })
+    end
+  end
+  table.sort(found, function(a, b)
+    return a.order < b.order
+  end)
+  return found
+end
+
+local function hide_floating(ctx, window_id, layers)
+  -- Detaching a window's last block closes the window, so something tiled has
+  -- to stay behind.
+  local view = rex.session.view({ session_id = ctx.session_id })
+  local tiled = false
+  for _, window in ipairs(view.windows or {}) do
+    for _, layer in ipairs(window.window_id == window_id and window.layers or {}) do
+      tiled = tiled or (layer.kind == "tiled" and #block_rects({ layer }) > 0)
+    end
+  end
+  if not tiled then
+    return
+  end
+  local labels = {}
+  for _, block in ipairs(rex.session.list_blocks({ session_id = ctx.session_id }).blocks or {}) do
+    labels[block.block_id] = block.label
+  end
+  -- Number on from any already hidden, so labels keep their order.
+  local order = #hidden_blocks(ctx, window_id)
+  for _, layer in ipairs(layers) do
+    layer.state = "normal" -- so that block_rects walks it
+    for _, block in ipairs(block_rects({ layer })) do
+      order = order + 1
+      local label = string.format("hidden|%s|%d|%s", window_id, order, labels[block.id] or "")
+      rex.session.set_block_label({ session_id = ctx.session_id, block_id = block.id, label = label:sub(1, 128) })
+      rex.session.detach_block({ session_id = ctx.session_id, block_id = block.id })
+    end
+  end
+end
+
+local function show_hidden(ctx, window_id, blocks)
+  for _, block in ipairs(blocks) do
+    -- A detached block can only be placed beside another, so open a layer with a
+    -- placeholder shell, move the block in, and close the placeholder. This
+    -- leaves the tiled panes untouched.
+    local layer = rex.session.new_layer({
+      session_id = ctx.session_id,
+      window_id = window_id,
+      bounds = stacked_bounds(1, 1),
+      layout = { block = { flavor = SHELL } },
+    })
+    rex.session.move_block({ session_id = ctx.session_id, block_id = block.id, anchor_block_id = layer.block_ids[1] })
+    rex.call("block.close", { session_id = ctx.session_id, block_id = layer.block_ids[1] })
+    rex.session.set_block_label({ session_id = ctx.session_id, block_id = block.id, label = block.label })
+  end
+  arrange(ctx, window_id)
+  local _, layers = locate({ session_id = ctx.session_id, block_id = blocks[#blocks].id })
+  focus_layer(ctx, layers[#layers])
+end
+
+local function toggle_floating(ctx)
+  local window_id, layers = locate(ctx)
+  if any_showing(layers) then
+    hide_floating(ctx, window_id, layers)
+    return
+  end
+  local hidden = hidden_blocks(ctx, window_id)
+  if #hidden > 0 then
+    show_hidden(ctx, window_id, hidden)
+  elseif #layers == 0 then
+    new_floating(ctx, window_id)
+  else
+    -- Panes minimized some other way.
+    for i, layer in ipairs(layers) do
+      rex.session.set_layer_state({
+        session_id = ctx.session_id,
+        layer_id = layer.layer_id,
+        state = "normal",
+        focus = i == #layers, -- focus the front one
+      })
+    end
+  end
+end
+
 -- Option+f shows or hides every floating pane. Option+n opens another floating
 -- pane while they're showing, and a split in the tiled layout while they aren't.
 -- Option+= switches the floating panes between stacked and grid.
-rex.bind("alt+f", function(ctx)
-  local window_id, layers = locate(ctx)
-  if #layers == 0 then
-    new_floating(ctx, window_id)
-    return true
-  end
-  local state = any_showing(layers) and "minimized" or "normal"
-  for i, layer in ipairs(layers) do
-    rex.session.set_layer_state({
-      session_id = ctx.session_id,
-      layer_id = layer.layer_id,
-      state = state,
-      focus = state == "normal" and i == #layers, -- focus the front one
-    })
-  end
-  return true
-end)
+-- The iPad types the Option character (ƒ, ˜, ≠) instead of sending Option+key,
+-- so ctrl+alt works there.
+rex.action({ name = "toggle_floating", title = "Show or Hide Floating Panes", run = toggle_floating })
 
-rex.bind("alt+n", function(ctx)
+local function toggle_floating_key(ctx)
+  toggle_floating(ctx)
+  return true
+end
+
+local function new_pane(ctx)
   local window_id, layers = locate(ctx)
   if any_showing(layers) then
     new_floating(ctx, window_id)
@@ -242,9 +333,9 @@ rex.bind("alt+n", function(ctx)
     new_split(ctx)
   end
   return true
-end)
+end
 
-rex.bind("alt+=", function(ctx)
+local function switch_layout(ctx)
   local window_id, layers, own = locate(ctx)
   if not any_showing(layers) then
     return true
@@ -256,4 +347,14 @@ rex.bind("alt+=", function(ctx)
   end
   arrange(ctx, window_id)
   return true
-end)
+end
+
+for _, key in ipairs({ "alt+f", "ctrl+alt+f" }) do
+  rex.bind(key, toggle_floating_key)
+end
+for _, key in ipairs({ "alt+n", "ctrl+alt+n" }) do
+  rex.bind(key, new_pane)
+end
+for _, key in ipairs({ "alt+=", "ctrl+alt+=" }) do
+  rex.bind(key, switch_layout)
+end

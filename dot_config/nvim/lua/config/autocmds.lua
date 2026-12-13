@@ -19,3 +19,12 @@ vim.api.nvim_create_autocmd("FileType", {
 -- Disable the default right-click popup menu
 vim.cmd([[aunmenu PopUp]])
 pcall(vim.api.nvim_del_augroup_by_name, "nvim.popupmenu")
+
+-- Markdown: hard-wrap as you type at 80 columns.
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "markdown",
+  callback = function()
+    vim.opt_local.textwidth = 80
+    vim.opt_local.formatoptions:append("t")
+  end,
+})
