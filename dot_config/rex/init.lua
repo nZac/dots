@@ -358,3 +358,19 @@ end
 for _, key in ipairs({ "alt+=", "ctrl+alt+=" }) do
   rex.bind(key, switch_layout)
 end
+
+-- Option+Shift+f zooms the focused pane to fill its window, or restores it.
+rex.action({
+  name = "toggle_zoom",
+  title = "Zoom or Restore Pane",
+  run = function(ctx)
+    rex.session.zoom_block({ session_id = ctx.session_id, block_id = ctx.block_id })
+  end,
+})
+
+for _, key in ipairs({ "alt+shift+f", "ctrl+alt+shift+f" }) do
+  rex.bind(key, function(ctx)
+    rex.session.zoom_block({ session_id = ctx.session_id, block_id = ctx.block_id })
+    return true
+  end)
+end
