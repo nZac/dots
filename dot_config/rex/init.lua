@@ -10,6 +10,8 @@ local SHELL = "com.superlogical.terminal.shell"
 -- The part of the window that arranged floating panes cover, centered.
 local AREA = 0.9
 local EDGE = (1 - AREA) / 2
+-- Space between panes in grid mode, as a fraction of the window.
+local GAP = 0.01
 
 -- "stacked" or "grid", per window. Forgotten when the config is reloaded.
 local modes = {}
@@ -59,7 +61,8 @@ local function grid_bounds(i, n)
   local row = math.floor((i - 1) / cols)
   local in_row = row == rows - 1 and n - row * cols or cols
   local w, h = AREA / in_row, AREA / rows
-  return { EDGE + w * ((i - 1) % cols), EDGE + h * row, w, h }
+  -- Each cell is inset by half the gap on every side, so neighbours end up GAP apart.
+  return { EDGE + w * ((i - 1) % cols) + GAP / 2, EDGE + h * row + GAP / 2, w - GAP, h - GAP }
 end
 
 local function arrange(ctx, window_id)
