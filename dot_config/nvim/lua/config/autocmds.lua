@@ -28,3 +28,11 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.opt_local.formatoptions:append("t")
   end,
 })
+
+-- Markdown: diagnostics off by default for the buffer (toggle back on with <leader>ud).
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "markdown",
+  callback = function(args)
+    vim.diagnostic.enable(false, { bufnr = args.buf })
+  end,
+})
